@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+      :root {
+        --main-color: var(--tg-theme-button-color, #248bed);
+      }
+      body {
+        font-family: sans-serif;
+        background: var(--tg-theme-bg-color, #fff);
+        color: var(--tg-theme-text-color, #000);
+        margin: 0;
+        padding: 15px;
+      }
+      .card {
+        background: var(--tg-theme-secondary-bg-color, #f0f0f0);
+        padding: 15px;
+        border-radius: 12px;
+        margin-bottom: 15px;
+      }
+      input {
+        width: 100%;
+        padding: 10px;
+        margin: 5px 0 10px;
+        border-radius: 8px;
+        border: 1px solid #ccc;
+        box-sizing: border-box;
+      }
+      .btn {
+        background: var(--main-color);
+        color: white;
+        padding: 12px;
+        border-radius: 8px;
+        text-align: center;
+        font-weight: bold;
+        cursor: pointer;
+      }
+      .btn-outline {
+        background: none;
+        border: 1px solid var(--main-color);
+        color: var(--main-color);
+        margin-top: 10px;
+      }
+      canvas {
+        margin-top: 20px;
+        max-height: 250px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h3>💰 Внести остатки</h3>
+      <input type="number" id="cash" placeholder="Наличные (BYN)" />
+      <input type="number" id="card" placeholder="Карта (BYN)" />
+      <input type="number" id="broker" placeholder="Брокер (BYN)" />
+      <input type="number" id="usd" placeholder="Накопления (USD)" />
+      <div class="btn" onclick="save()">Сохранить итоги</div>
+    </div>
+
+    <div id="charts">
+      <canvas id="totalChart"></canvas>
+      <canvas id="cashChart"></canvas>
+      <canvas id="cardChart"></canvas>
+      <canvas id="brokerChart"></canvas>
+      <canvas id="usdChart"></canvas>
+    </div>
+
+    <div class="btn btn-outline" onclick="exportEx()">
+      📥 Скачать отчет (Excel)
+    </div>
+
+    <script>
+      const tg = window.Telegram.WebApp;
+      tg.expand();
+      const headers = {
+        'Content-Type': 'application/json',
+        'x-tg-init-data': tg.initData,
+      };
+
+      async function save() {
+        const data = {
+          cash: +document.getElementById('cash').value,
+          card: +document.getElementById('card').value,
+          broker: +document.getElementById('broker').value,
+          usd: +document.getElementById('usd').value,
+        };
+        const res = await fetch('/api/snapshot', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(data),
+        });
+        if (res.ok) {
+          tg.showAlert('Данные сохранены!');
+          loadCharts();
+        }
+      }
+
+      async function exportEx() {
+        const res = await fetch('/api/export', { headers });
+        const blob = await res.blob();
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'finance.xlsx';
+        a.click();
+      }
+
+      let charts = {};
+      function draw(id, label, labels, data, color) {
+        const ctx = document.getElementById(id).getContext('2d');
+        if (charts[id]) charts[id].destroy();
+        charts[id] = new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels,
+            datasets: [
+              { label, data, borderColor: color, fill: false, tension: 0.3 },
+            ],
+          },
+          options: { responsive: true, plugins: { legend: { display: true } } },
+        });
+      }
+
+      async function loadCharts() {
+        const res = await fetch('/api/chart', { headers });
+        const d = await res.json();
+        draw('totalChart', 'Общий капитал', d.labels, d.total, '#4caf50');
+        draw('cashChart', 'Наличные', d.labels, d.cash, '#ff9800');
+        draw('cardChart', 'Карта', d.labels, d.card, '#2196f3');
+        draw('brokerChart', 'Брокер', d.labels, d.broker, '#9c27b0');
+        draw('usdChart', 'USD в BYN', d.labels, d.usd, '#f44336');
+      }
+
+      loadCharts();
+    </script>
+  </body>
+</html>
